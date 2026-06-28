@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dynamic Weather App</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { 
+            min-height: 100vh; 
+            position: relative;
+            overflow: hidden;
+            transition: background 1.5s ease-in-out;
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+        }
+
+        /* Default starting background */
+        body.theme-default {
+            background: linear-gradient(135deg, #0f2027, #203a43, #2c5364);
+        }
+
+        body.theme-clear {
+            background: linear-gradient(to bottom, #2980b9, #6dd5fa, #ffffff);
+        }
+        
+        body.theme-clouds {
+            background: linear-gradient(to bottom, #757f9a, #d7dde8);
+        }
+
+        body.theme-rain {
+            background: linear-gradient(to bottom, #3a404d, #182848);
+        }
+
+        body.theme-snow {
+            background: linear-gradient(to bottom, #8e9eab, #eef2f3);
+        }
+
+        body.theme-thunder {
+            background: linear-gradient(to bottom, #0f172a, #1e293b, #000000);
+        }
+
+        #weather-effects {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: -1;
+        }
+
+        /* Sun Effect */
+        .sun {
+            position: absolute;
+            top: 10%; right: 10%;
+            width: 150px; height: 150px;
+            background: radial-gradient(circle, #fff3c9 0%, #ffc800 40%, transparent 70%);
+            border-radius: 50%;
+            box-shadow: 0 0 100px #ffaa00, 0 0 50px #ffea00;
+            animation: pulse-sun 4s infinite alternate;
+        }
+
+        @keyframes pulse-sun {
+            0% { transform: scale(1); opacity: 0.9; }
+            100% { transform: scale(1.1); opacity: 1; }
+        }
+
+        /* Cloud Effect (using fractal SVG noise overlay) */
+        .ambient-clouds {
+            position: absolute;
+            top: -50%; left: -50%; width: 200%; height: 200%;
+            background: transparent url('data:image/svg+xml;utf8,<svg width="400" height="400" xmlns="http://www.w3.org/2000/svg"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.012" numOctaves="3" stitchTiles="stitch"/></filter><rect width="100%" height="100%" filter="url(%23n)" opacity="0.35"/></svg>');
+            animation: drift 80s linear infinite;
+        }
+
+        @keyframes drift {
+            0% { transform: translate(0, 0); }
+            100% { transform: translate(5%, 5%); }
+        }
+
+        /* Rain Effect */
+        .drop {
+            position: absolute;
+            width: 2px;
+            height: 40px;
+            background: linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,0.7));
+            animation: fall linear infinite;
+            top: -50px;
+        }
+
+        @keyframes fall {
+            to { transform: translateY(110vh); }
+        }
+
+        /* Snow Effect */
+        .flake {
+            position: absolute;
+            width: 8px; height: 8px;
+            background: white;
+            border-radius: 50%;
+            filter: blur(1px);
+            animation: snow-fall linear infinite, sway 2.5s ease-in-out infinite alternate;
+            top: -20px;
+        }
+
+        @keyframes snow-fall {
+            to { transform: translateY(110vh); }
+        }
+        @keyframes sway {
+            from { margin-left: -15px; }
+            to { margin-left: 15px; }
+        }
+
+        /* Thunder Effects */
+        .lightning-flash {
+            position: absolute;
+            inset: 0;
+            background: white;
+            opacity: 0;
+            animation: flash 10s infinite;
+        }
+
+        @keyframes flash {
+            0%, 91%, 95%, 98%, 100% { opacity: 0; }
+            92% { opacity: 0.8; }
+            93% { opacity: 0; }
+            96% { opacity: 0.4; }
+        }
+
+        .lightning-svg {
+            position: absolute;
+            opacity: 0;
+            filter: drop-shadow(0 0 15px rgba(200, 230, 255, 0.9));
+            animation: flash-bolt 10s infinite;
+        }
+
+        @keyframes flash-bolt {
+            0%, 91%, 95%, 98%, 100% { opacity: 0; }
+            92% { opacity: 1; }
+            93% { opacity: 0; }
+            96% { opacity: 0.7; }
+        }
+
+        /* Glassmorphism Card styling to adapt to any background */
+        .glass-card {
+            background: rgba(15, 23, 42, 0.4);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+        }
+    </style>
+</head>
+<body class="theme-default flex items-center justify-center p-4 text-white">
+    <!-- Dynamic background layer injected by JS -->
+    <div id="weather-effects"></div>
+
+    <div class="glass-card p-8 rounded-3xl w-full max-w-sm text-center relative z-10 transition-all">
+        <h1 class="text-3xl font-bold mb-6 tracking-wide drop-shadow-md">Weather App</h1>
+        <div class="flex flex-col gap-4">
+            <input type="text" id="cityInput" placeholder="Enter city (e.g. Tokyo)" 
+                   class="p-4 rounded-xl bg-white/10 placeholder-white/50 border border-white/20 focus:outline-none focus:ring-2 focus:ring-blue-300 text-white shadow-inner transition-all">
+            <button onclick="getWeather()" 
+                    class="bg-blue-500/80 hover:bg-blue-400/90 border border-blue-300/30 py-4 rounded-xl font-bold tracking-wider transition-all shadow-lg active:scale-95">
+                CHECK WEATHER
+            </button>
+        </div>
+        
+        <div id="result" class="mt-8 min-h-[160px] flex flex-col items-center justify-center">
+            <p class="text-white/60 font-medium">Search a city to see the magic.</p>
+        </div>
+    </div>
+
+    <script>
+        // Mapping Open-Meteo codes to textual descriptions
+        function getWeatherDescription(code) {
+            const codes = {
+                0: 'Clear sky', 1: 'Mainly clear', 2: 'Partly cloudy', 3: 'Overcast',
+                45: 'Fog', 48: 'Depositing rime fog', 51: 'Light drizzle', 53: 'Moderate drizzle', 55: 'Dense drizzle',
+                61: 'Slight rain', 63: 'Moderate rain', 65: 'Heavy rain', 71: 'Slight snow fall', 73: 'Moderate snow fall', 75: 'Heavy snow fall',
+                77: 'Snow grains', 80: 'Slight rain showers', 81: 'Moderate rain showers', 82: 'Violent rain showers',
+                85: 'Slight snow showers', 86: 'Heavy snow showers', 95: 'Thunderstorm', 96: 'Thunderstorm with hail', 99: 'Heavy thunderstorm'
+            };
+            return codes[code] || 'Unknown conditions';
+        }
+
+        // Generate visual CSS elements based on the weather category
+        function updateBackgroundEffects(code) {
+            const body = document.body;
+            const fxLayer = document.getElementById('weather-effects');
+            
+            // Clear current theme and effects
+            body.className = 'flex items-center justify-center p-4 text-white transition-all duration-1000';
+            fxLayer.innerHTML = '';
+
+            let themeClass = '';
+
+            if (code === 0 || code === 1) {
+                // CLEAR / SUNNY
+                themeClass = 'theme-clear';
+                fxLayer.innerHTML = `<div class="sun"></div>`;
+                
+            } else if (code === 2 || code === 3 || code === 45 || code === 48) {
+                // CLOUDY / OVERCAST / FOG
+                themeClass = 'theme-clouds';
+                fxLayer.innerHTML = `<div class="ambient-clouds"></div>`;
+                
+            } else if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) {
+                // RAIN
+                themeClass = 'theme-rain';
+                let dropsHTML = '<div class="ambient-clouds" style="opacity: 0.5;"></div>';
+                for(let i=0; i<80; i++) {
+                    const left = Math.random() * 100;
+                    const animDuration = 0.5 + Math.random() * 0.5;
+                    const delay = Math.random() * 2;
+                    dropsHTML += `<div class="drop" style="left:${left}%; animation-duration:${animDuration}s; animation-delay:${delay}s"></div>`;
+                }
+                fxLayer.innerHTML = dropsHTML;
+                
+            } else if ((code >= 71 && code <= 77) || code === 85 || code === 86) {
+                // SNOW
+                themeClass = 'theme-snow';
+                let snowHTML = '<div class="ambient-clouds" style="opacity: 0.3;"></div>';
+                for(let i=0; i<60; i++) {
+                    const left = Math.random() * 100;
+                    const size = 3 + Math.random() * 7;
+                    const animDuration = 3 + Math.random() * 5;
+                    const delay = Math.random() * 5;
+                    snowHTML += `<div class="flake" style="left:${left}%; width:${size}px; height:${size}px; animation-duration:${animDuration}s; animation-delay:${delay}s"></div>`;
+                }
+                fxLayer.innerHTML = snowHTML;
+                
+            } else if (code >= 95 && code <= 99) {
+                // THUNDERSTORM
+                themeClass = 'theme-thunder';
+                let stormHTML = `
+                    <div class="ambient-clouds" style="opacity: 0.8; filter: brightness(0.5);"></div>
+                    <div class="lightning-flash"></div>
+                    <svg class="lightning-svg" style="top:5%; right:15%; width:120px;" viewBox="0 0 100 200" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M55 0 L15 90 L45 90 L20 200 L95 75 L55 75 Z" fill="#e2f0ff"/>
+                    </svg>
+                `;
+                // Add some rain to the storm
+                for(let i=0; i<40; i++) {
+                    const left = Math.random() * 100;
+                    const animDuration = 0.4 + Math.random() * 0.4;
+                    stormHTML += `<div class="drop" style="left:${left}%; animation-duration:${animDuration}s; animation-delay:${Math.random()}s"></div>`;
+                }
+                fxLayer.innerHTML = stormHTML;
+            } else {
+                themeClass = 'theme-default';
+            }
+
+            body.classList.add(themeClass);
+        }
+
+        async function getWeather() {
+            const cityInput = document.getElementById('cityInput').value.trim();
+            const resultDiv = document.getElementById('result');
+            
+            if (!cityInput) {
+                resultDiv.innerHTML = '<p class="text-red-300 font-bold bg-black/20 p-3 rounded-lg">Please enter a city name.</p>';
+                return;
+            }
+
+            resultDiv.innerHTML = `
+                <svg class="animate-spin h-8 w-8 text-white mb-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                <p>Consulting the skies...</p>
+            `;
+
+            try {
+                // Free Geocoding API
+                const geoResponse = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cityInput)}&count=1`);
+                if (!geoResponse.ok) throw new Error('Network error during geocoding');
+                const geoData = await geoResponse.json();
+                
+                if (!geoData.results || geoData.results.length === 0) {
+                    throw new Error('City not found in our database');
+                }
+                
+                const city = geoData.results[0];
+
+                // Free Weather API using the retrieved coordinates
+                const weatherResponse = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${city.latitude}&longitude=${city.longitude}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code`);
+                if (!weatherResponse.ok) throw new Error('Network error fetching weather');
+                
+                const weatherData = await weatherResponse.json();
+                const current = weatherData.current;
+                const description = getWeatherDescription(current.weather_code);
+                
+                // Update UI visually
+                updateBackgroundEffects(current.weather_code);
+
+                resultDiv.innerHTML = `
+                    <div class="animate-fade-in flex flex-col items-center">
+                        <h2 class="text-2xl font-semibold tracking-wide flex items-center gap-2">
+                            <svg class="w-5 h-5 text-red-400" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd"></path></svg>
+                            ${city.name}, ${city.country || ''}
+                        </h2>
+                        <div class="text-6xl font-black my-4 drop-shadow-lg tabular-nums">
+                            ${Math.round(current.temperature_2m)}°
+                        </div>
+                        <p class="capitalize text-xl font-medium bg-black/20 px-4 py-1 rounded-full mb-4">
+                            ${description}
+                        </p>
+                        
+                        <div class="grid grid-cols-2 gap-3 mt-2 w-full text-sm">
+                            <div class="bg-black/20 p-3 rounded-xl backdrop-blur-sm border border-white/10 flex flex-col items-center">
+                                <span class="text-white/60 mb-1 text-xs uppercase tracking-wider">Humidity</span>
+                                <span class="font-bold text-lg">${current.relative_humidity_2m}%</span>
+                            </div>
+                            <div class="bg-black/20 p-3 rounded-xl backdrop-blur-sm border border-white/10 flex flex-col items-center">
+                                <span class="text-white/60 mb-1 text-xs uppercase tracking-wider">Wind</span>
+                                <span class="font-bold text-lg">${current.wind_speed_10m} <span class="text-sm font-normal">km/h</span></span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            } catch (error) {
+                // Reset to default theme on error so text is readable
+                updateBackgroundEffects(-1); 
+                resultDiv.innerHTML = `<p class="text-red-300 bg-black/40 p-4 rounded-xl border border-red-500/50">Error: ${error.message}. Please check spelling and try again.</p>`;
+            }
+        }
+    </script>
+</body>
+</html>
